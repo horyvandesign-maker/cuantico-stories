@@ -1061,7 +1061,39 @@ def generate_branding_campaign(output_path="branding_story.jpg"):
 # ============================================================
 
 def upload_local_image_to_web(local_filepath):
-    # 1. Intento principal rápido por tmpfiles.org
+    # 0. Intento principal en host propio (cuanticopc.com.ar)
+    upload_url = os.environ.get("WP_STORY_UPLOAD_URL", "").strip()
+    upload_token = os.environ.get("WP_STORY_UPLOAD_TOKEN", "").strip()
+
+    if upload_url and upload_token:
+        t0 = time.monotonic()
+        print("Subiendo imagen a host propio...", flush=True)
+        try:
+            with open(local_filepath, "rb") as file:
+                resp = requests.post(
+                    upload_url,
+                    headers={"X-Upload-Token": upload_token},
+                    files={"file": (os.path.basename(local_filepath), file, "image/jpeg")},
+                    timeout=(5, 30),
+                )
+            data = resp.json() if resp.content else {}
+            public_url = (data.get("url") or "").strip()
+            if resp.status_code == 200 and public_url:
+                if public_url.startswith("http://"):
+                    public_url = public_url.replace("http://", "https://", 1)
+                print(
+                    f"Imagen subida a host propio ({time.monotonic() - t0:.1f}s): {public_url}",
+                    flush=True,
+                )
+                return public_url
+            print(f"⚠️ Falló subida a host propio ({resp.status_code}): {data}", flush=True)
+        except Exception as error:
+            print(
+                f"⚠️ Error subiendo a host propio tras {time.monotonic() - t0:.1f}s: {error}",
+                flush=True,
+            )
+
+    # 1. Respaldo rápido por tmpfiles.org
     try:
         t1 = time.monotonic()
         print("Probando fallback tmpfiles.org...", flush=True)
@@ -1087,7 +1119,7 @@ def upload_local_image_to_web(local_filepath):
     if not FREEIMAGE_API_KEY:
         return None
 
-    t0 = time.monotonic()
+    t2 = time.monotonic()
     print(f"Subiendo a FreeImage: {local_filepath}", flush=True)
     try:
         with open(local_filepath, "rb") as file:
@@ -1101,11 +1133,11 @@ def upload_local_image_to_web(local_filepath):
         public_url = data.get("image", {}).get("url") or data.get("image", {}).get("display_url")
         if response.status_code == 200 and public_url:
             public_url = public_url.replace("http://", "https://", 1)
-            print(f"Imagen subida a FreeImage ({time.monotonic() - t0:.1f}s): {public_url}", flush=True)
+            print(f"Imagen subida a FreeImage ({time.monotonic() - t2:.1f}s): {public_url}", flush=True)
             return public_url
         print(f"❌ FreeImage rechazó la subida: {data}", flush=True)
     except Exception as error:
-        print(f"❌ Error FreeImage tras {time.monotonic() - t0:.1f}s: {error}", flush=True)
+        print(f"❌ Error FreeImage tras {time.monotonic() - t2:.1f}s: {error}", flush=True)
 
     return None
 
