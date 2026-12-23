@@ -1062,10 +1062,11 @@ def generate_branding_campaign(output_path="branding_story.jpg"):
 
 def upload_local_image_to_web(local_filepath):
     if not FREEIMAGE_API_KEY:
-        print("❌ FREEIMAGE_API_KEY no está disponible.")
+        print("❌ FREEIMAGE_API_KEY no está disponible.", flush=True)
         return None
 
     try:
+        print(f"Subiendo a FreeImage: {local_filepath}", flush=True)
         with open(local_filepath, "rb") as file:
             response = requests.post(
                 "https://freeimage.host/api/1/upload",
@@ -1088,19 +1089,21 @@ def upload_local_image_to_web(local_filepath):
 
         if response.status_code == 200 and public_url:
             public_url = public_url.replace("http://", "https://", 1)
-            print(f"Imagen subida a FreeImage: {public_url}")
+            print(f"Imagen subida a FreeImage: {public_url}", flush=True)
             return public_url
 
-        print(f"❌ FreeImage rechazó la subida. HTTP {response.status_code}")
-        print(f"Detalle FreeImage: {data}")
+        print(f"❌ FreeImage rechazó la subida. HTTP {response.status_code}", flush=True)
+        print(f"Detalle FreeImage: {data}", flush=True)
 
     except Exception as error:
-        print(f"❌ Error FreeImage: {error}")
+        print(f"❌ Error FreeImage: {error}", flush=True)
 
     return None
 
+
 def wait_for_container(container_id, timeout_seconds=60):
-    status_url = f"https://graph.facebook.com/{META_API_VERSION}/{container_id}"
+    api_version = META_API_VERSION or "v26.0"
+    status_url = f"https://graph.facebook.com/{api_version}/{container_id}"
     started = time.time()
 
     while time.time() - started < timeout_seconds:
@@ -1118,7 +1121,7 @@ def wait_for_container(container_id, timeout_seconds=60):
             if status_code in ("ERROR", "EXPIRED"):
                 return False, data
         except Exception as error:
-            print(f"Error consultando container: {error}")
+            print(f"Error consultando container: {error}", flush=True)
 
         time.sleep(3)
 
