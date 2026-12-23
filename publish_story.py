@@ -1065,8 +1065,10 @@ def upload_local_image_to_web(local_filepath):
         print("❌ FREEIMAGE_API_KEY no está disponible.", flush=True)
         return None
 
+    t0 = time.monotonic()
+    print(f"Subiendo a FreeImage: {local_filepath}", flush=True)
+
     try:
-        print(f"Subiendo a FreeImage: {local_filepath}", flush=True)
         with open(local_filepath, "rb") as file:
             response = requests.post(
                 "https://freeimage.host/api/1/upload",
@@ -1076,9 +1078,10 @@ def upload_local_image_to_web(local_filepath):
                     "format": "json",
                 },
                 files={"source": file},
-                timeout=(10, 25),
+                timeout=(5, 15),
             )
 
+        print(f"FreeImage respondió en {time.monotonic() - t0:.1f}s (HTTP {response.status_code})", flush=True)
         data = response.json()
         image_data = data.get("image", {})
         public_url = image_data.get("url") or image_data.get("display_url")
@@ -1088,10 +1091,31 @@ def upload_local_image_to_web(local_filepath):
             print(f"Imagen subida a FreeImage: {public_url}", flush=True)
             return public_url
 
-        print(f"❌ FreeImage rechazó la subida. HTTP {response.status_code}", flush=True)
-        print(f"Detalle FreeImage: {data}", flush=True)
+        print(f"❌ FreeImage rechazó la subida. Detalle: {data}", flush=True)
     except Exception as error:
-        print(f"❌ Error FreeImage: {error}", flush=True)
+        print(f"❌ Error FreeImage tras {time.monotonic() - t0:.1f}s: {error}", flush=True)
+
+    # Fallback rápido si FreeImage está caído o bloqueado desde GitHub Actions
+    try:
+        t1 = time.monotonic()
+        print("Probando fallback tmpfiles.org...", flush=True)
+        with open(local_filepath, "rb") as file:
+            resp = requests.post(
+                "https://tmpfiles.org/api/v1/upload",
+                files={"file": file},
+                timeout=(5, 15),
+            )
+        if resp.status_code == 200:
+            raw_url = resp.json().get("data", {}).get("url", "")
+            if raw_url:
+                direct_url = raw_url.replace("tmpfiles.org/", "tmpfiles.org/dl/", 1)
+                if direct_url.startswith("http://"):
+                    direct_url = direct_url.replace("http://", "https://", 1)
+                print(f"Imagen subida a fallback ({time.monotonic() - t1:.1f}s): {direct_url}", flush=True)
+                return direct_url
+        print(f"❌ Fallback tmpfiles falló: HTTP {resp.status_code}", flush=True)
+    except Exception as error:
+        print(f"❌ Error fallback tmpfiles tras {time.monotonic() - t1:.1f}s: {error}", flush=True)
 
     return None
 
