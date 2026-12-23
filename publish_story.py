@@ -9,6 +9,7 @@ import json
 import textwrap
 import random
 import math
+from urllib.parse import quote
 import requests
 
 from io import BytesIO
@@ -36,6 +37,10 @@ META_API_VERSION = os.environ.get("META_API_VERSION", "v26.0")
 
 SITE_URL = "https://cuanticopc.com.ar"
 HISTORY_FILE = "published_history.json"
+
+INSTITUTIONAL_BASE_URL = "https://cuanticopc.com.ar/wp-content/uploads/ig-institucionales"
+INSTITUTIONAL_INDEX_URL = f"{INSTITUTIONAL_BASE_URL}/index.php"
+INSTITUTIONAL_STATE_PATH = "institutional_rotation.json"
 
 bot = telebot.TeleBot(TELEGRAM_BOT_TOKEN) if TELEGRAM_BOT_TOKEN else None
 
@@ -156,6 +161,56 @@ def save_to_history(product_id):
             )
     except Exception as error:
         print(f"No se pudo guardar historial: {error}")
+
+
+# ============================================================
+# INSTITUCIONALES (ROTACIÓN DINÁMICA)
+# ============================================================
+
+def fetch_institutional_urls():
+    try:
+        resp = requests.get(INSTITUTIONAL_INDEX_URL, timeout=15)
+        resp.raise_for_status()
+        files = resp.json().get("files") or []
+        return [
+            (name, f"{INSTITUTIONAL_BASE_URL}/{quote(name)}")
+            for name in files
+            if isinstance(name, str) and name.strip()
+        ]
+    except Exception as error:
+        print(f"⚠️ No se pudo leer {INSTITUTIONAL_INDEX_URL}: {error}", flush=True)
+        return []
+
+
+def get_next_institutional_story():
+    items = fetch_institutional_urls()
+    if not items:
+        return None, None
+
+    files = [name for name, _ in items]
+    last_used = None
+
+    if os.path.exists(INSTITUTIONAL_STATE_PATH):
+        try:
+            with open(INSTITUTIONAL_STATE_PATH, "r", encoding="utf-8") as file:
+                last_used = json.load(file).get("last_used")
+        except Exception:
+            last_used = None
+
+    if last_used in files:
+        idx = (files.index(last_used) + 1) % len(files)
+    else:
+        idx = 0
+
+    chosen_name, chosen_url = items[idx]
+
+    try:
+        with open(INSTITUTIONAL_STATE_PATH, "w", encoding="utf-8") as file:
+            json.dump({"last_used": chosen_name}, file, ensure_ascii=False, indent=2)
+    except Exception as error:
+        print(f"⚠️ No se pudo guardar rotación institucional: {error}", flush=True)
+
+    return chosen_name, chosen_url
 
 
 # ============================================================
@@ -742,9 +797,9 @@ def create_story_template(product, img_obj):
         ]
 
     cta_text = random.choice(cta_options)
-    cta_box_w, cta_box_h = card_w, 92  # Mismo ancho exacto que la tarjeta
-    cta_x1 = card_x  # Alineado perfectamente con la tarjeta
-    cta_y1 = badge_y2 + 80  # Ubicado más abajo, debajo del badge de precio
+    cta_box_w, cta_box_h = card_w, 92
+    cta_x1 = card_x
+    cta_y1 = badge_y2 + 80
     cta_x2, cta_y2 = cta_x1 + cta_box_w, cta_y1 + cta_box_h
 
     # Glow Neón CTA
@@ -773,295 +828,12 @@ def create_story_template(product, img_obj):
     final_image.save(output_path, "JPEG", quality=95, optimize=True)
     return output_path
 
-# ============================================================
-# PLANTILLAS DE CAMPAÑA INSTITUCIONAL Y BRANDING
-# ============================================================
-
-def get_google_font(font_name, size):
-    fonts_dir = "fonts"
-    os.makedirs(fonts_dir, exist_ok=True)
-    font_path = os.path.join(fonts_dir, f"{font_name}.ttf")
-    
-    font_urls = {
-        "BebasNeue": "https://raw.githubusercontent.com/google/fonts/main/ofl/bebasneue/BebasNeue-Regular.ttf",
-        "Montserrat-Bold": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat-Bold.ttf",
-        "Montserrat-SemiBold": "https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/Montserrat-SemiBold.ttf"
-    }
-
-    if not os.path.exists(font_path) and font_name in font_urls:
-        try:
-            res = requests.get(font_urls[font_name], timeout=15)
-            if res.status_code == 200:
-                with open(font_path, "wb") as f:
-                    f.write(res.content)
-        except Exception as e:
-            print(f"Error descargando fuente {font_name}: {e}")
-
-    if os.path.exists(font_path):
-        try:
-            return ImageFont.truetype(font_path, size)
-        except Exception:
-            pass
-
-    # Fallback a fuentes del sistema
-    system_fonts = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"
-    ]
-    for sys_font in system_fonts:
-        if os.path.exists(sys_font):
-            try:
-                return ImageFont.truetype(sys_font, size)
-            except Exception:
-                continue
-
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:
-        return ImageFont.load_default()
-
-def fetch_stock_image(url, fallback_size=(900, 500)):
-    try:
-        res = requests.get(url, timeout=15)
-        if res.status_code == 200:
-            return Image.open(BytesIO(res.content)).convert("RGBA")
-    except Exception as e:
-        print(f"Error descargando imagen stock: {e}")
-    return Image.new("RGBA", fallback_size, (20, 20, 35))
-
-def apply_gamer_filter(img):
-    """Aplica filtro oscuro + tintado Cyberpunk a las fotos."""
-    img = img.convert("RGBA")
-    brightness = ImageEnhance.Brightness(img)
-    img = brightness.enhance(0.45)
-    contrast = ImageEnhance.Contrast(img)
-    img = contrast.enhance(1.3)
-    tint = Image.new("RGBA", img.size, (50, 0, 80, 110))
-    return Image.alpha_composite(img, tint)
-
-def generate_pcs_gamer_campaign(output_path="pcs_gamer_story.jpg"):
-    W, H = 1080, 1920
-    bg_color = (6, 4, 14)
-    img = Image.new("RGBA", (W, H), bg_color)
-    draw = ImageDraw.Draw(img)
-
-    cyan_neon = (0, 245, 255)
-    magenta_neon = (255, 0, 150)
-    pink_neon = (255, 50, 180)
-    purple_glow = (180, 0, 255)
-    white = (255, 255, 255)
-
-    font_title = get_google_font("BebasNeue", 140)
-    font_body = get_google_font("Montserrat-Bold", 42)
-    font_sub = get_google_font("Montserrat-SemiBold", 32)
-
-    top_img_url = "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=1000&auto=format&fit=crop"
-    bottom_img_url = "https://images.unsplash.com/photo-1612287230202-1ff1d85d1bdf?q=80&w=1000&auto=format&fit=crop"
-
-    def paste_and_frame(canvas, img_url, box):
-        x1, y1, x2, y2 = box
-        bw, bh = x2 - x1, y2 - y1
-        raw_img = fetch_stock_image(img_url, (bw, bh))
-        
-        iw, ih = raw_img.size
-        ratio = max(bw / iw, bh / ih)
-        resized = raw_img.resize((int(iw * ratio), int(ih * ratio)), Image.Resampling.LANCZOS)
-        left = (resized.width - bw) // 2
-        top = (resized.height - bh) // 2
-        cropped = resized.crop((left, top, left + bw, top + bh))
-        
-        processed_img = apply_gamer_filter(cropped)
-        canvas.paste(processed_img, (x1, y1))
-        
-        d = ImageDraw.Draw(canvas)
-        d.rectangle([x1, y1, x2, y2], outline=cyan_neon, width=8)
-
-    # 1. Foto Superior
-    top_img_bottom = 530
-    paste_and_frame(img, top_img_url, (70, 60, 1010, top_img_bottom))
-
-    # 2. Foto Inferior
-    bottom_img_top = 770
-    paste_and_frame(img, bottom_img_url, (70, bottom_img_top, 1010, 1240))
-
-    # 3. Título "PCS GAMER" Centrado Verticalmente entre las fotos
-    title_text = "PCS GAMER"
-    bbox = draw.textbbox((0, 0), title_text, font=font_title)
-    text_w = bbox[2] - bbox[0]
-    text_h = bbox[3] - bbox[1]
-
-    tx = (W - text_w) // 2
-    ty = top_img_bottom + ((bottom_img_top - top_img_bottom - text_h) // 2) - bbox[1]
-
-    glow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow_layer)
-    for _ in range(12):
-        gd.text((tx, ty), title_text, font=font_title, fill=magenta_neon)
-    glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(22))
-    
-    glow_inner = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd_in = ImageDraw.Draw(glow_inner)
-    for _ in range(6):
-        gd_in.text((tx, ty), title_text, font=font_title, fill=purple_glow)
-    glow_inner = glow_inner.filter(ImageFilter.GaussianBlur(10))
-
-    img.alpha_composite(glow_layer)
-    img.alpha_composite(glow_inner)
-
-    draw = ImageDraw.Draw(img)
-    draw.text((tx, ty), title_text, font=font_title, fill=pink_neon)
-    
-    def draw_sparkle(d, cx, cy, size=26, color=white):
-        d.polygon([(cx, cy - size), (cx + 5, cy - 5), (cx + size, cy), (cx + 5, cy + 5), 
-                   (cx, cy + size), (cx - 5, cy + 5), (cx - size, cy), (cx - 5, cy - 5)], fill=color)
-
-    sparkle_y = ty + (text_h // 2) + bbox[1]
-    draw_sparkle(draw, tx - 65, sparkle_y, size=28, color=white)
-    draw_sparkle(draw, tx + text_w + 65, sparkle_y, size=26, color=cyan_neon)
-
-    # 4. Beneficios
-    benefits = [
-        ("💳", "HASTA 12 CUOTAS CON TARJETAS"),
-        ("📦", "ENVÍOS A TODO EL PAÍS"),
-        ("🛒", "COMPRÁ POR MERCADOLIBRE")
-    ]
-    
-    start_y = 1300
-    step_y = 60
-    
-    for i, (icon_symbol, text) in enumerate(benefits):
-        y_pos = start_y + (i * step_y)
-        draw.rounded_rectangle([70, y_pos + 8, 98, y_pos + 36], radius=5, fill=magenta_neon)
-        draw.ellipse([80, y_pos + 18, 88, y_pos + 26], fill=white)
-        draw.text((115, y_pos + 2), text, font=font_body, fill=white)
-
-    # 5. Llamados a la acción
-    draw.text((70, 1600), "ESCRIBINOS Y TE ASESORAMOS SIN COMPROMISO.", font=font_sub, fill=white)
-    draw.text((70, 1750), "SEGUINOS PARA CONOCER NUESTRAS OFERTAS", font=font_sub, fill=(180, 180, 210))
-    draw.text((70, 1800), "@CUANTICOPC", font=font_sub, fill=white)
-
-    img.convert("RGB").save(output_path, quality=95)
-    return output_path
-
-def generate_branding_campaign(output_path="branding_story.jpg"):
-    W, H = 1080, 1920
-    bg_color = (6, 4, 14)
-    img = Image.new("RGBA", (W, H), bg_color)
-    draw = ImageDraw.Draw(img)
-
-    cyan_neon = (0, 245, 255)
-    magenta_neon = (255, 0, 150)
-    pink_neon = (255, 50, 180)
-    white = (255, 255, 255)
-
-    font_brand = get_google_font("BebasNeue", 150)
-    font_tagline = get_google_font("Montserrat-Bold", 34)
-    font_title_sec = get_google_font("BebasNeue", 80)
-    font_body = get_google_font("Montserrat-Bold", 38)
-    font_sub = get_google_font("Montserrat-SemiBold", 32)
-
-    hero_img_url = "https://images.unsplash.com/photo-1587202372775-e229f172b9d7?q=80&w=1000&auto=format&fit=crop"
-
-    def paste_and_frame(canvas, img_url, box, zoom=1.10):
-        x1, y1, x2, y2 = box
-        bw, bh = x2 - x1, y2 - y1
-        raw_img = fetch_stock_image(img_url, (bw, bh))
-        
-        iw, ih = raw_img.size
-        ratio = max(bw / iw, bh / ih) * zoom
-        resized = raw_img.resize((int(iw * ratio), int(ih * ratio)), Image.Resampling.LANCZOS)
-        
-        left = (resized.width - bw) // 2
-        top = (resized.height - bh) // 2
-        cropped = resized.crop((left, top, left + bw, top + bh))
-        
-        processed_img = apply_gamer_filter(cropped)
-        canvas.paste(processed_img, (x1, y1))
-        
-        d = ImageDraw.Draw(canvas)
-        d.rectangle([x1, y1, x2, y2], outline=cyan_neon, width=8)
-
-    # 1. Cabecera
-    brand_text = "CUANTICO PC"
-    bbox_b = draw.textbbox((0, 0), brand_text, font=font_brand)
-    bw_w = bbox_b[2] - bbox_b[0]
-    bx = (W - bw_w) // 2
-    by = 90
-
-    glow_brand = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    gd_b = ImageDraw.Draw(glow_brand)
-    for _ in range(12):
-        gd_b.text((bx, by), brand_text, font=font_brand, fill=magenta_neon)
-    glow_brand = glow_brand.filter(ImageFilter.GaussianBlur(25))
-    img.alpha_composite(glow_brand)
-
-    draw = ImageDraw.Draw(img)
-    draw.text((bx, by), brand_text, font=font_brand, fill=white)
-
-    # Tagline
-    tagline_text = "HARDWARE & GAMING DE ALTO RENDIMIENTO"
-    bbox_t = draw.textbbox((0, 0), tagline_text, font=font_tagline)
-    tx_pos = (W - (bbox_t[2] - bbox_t[0])) // 2
-    draw.text((tx_pos, 250), tagline_text, font=font_tagline, fill=cyan_neon)
-
-    # 2. Imagen Central
-    paste_and_frame(img, hero_img_url, (70, 320, 1010, 850))
-
-    # 3. Encabezado Servicios
-    sec_title = "TU PRÓXIMO NIVEL EMPIEZA ACÁ"
-    bbox_s = draw.textbbox((0, 0), sec_title, font=font_title_sec)
-    sx_pos = (W - (bbox_s[2] - bbox_s[0])) // 2
-    draw.text((sx_pos, 890), sec_title, font=font_title_sec, fill=pink_neon)
-
-    # 4. Pilares
-    pillars = [
-        "ARMADO DE PCS A MEDIDA Y ASESORAMIENTO",
-        "COMPONENTES 100% ORIGINALES Y GARANTÍA",
-        "ENVÍOS A TODO EL PAÍS CON SEGUIMIENTO",
-        "TODOS LOS MEDIOS DE PAGO Y CUOTAS"
-    ]
-
-    start_y = 1030
-    step_y = 90
-    for i, text in enumerate(pillars):
-        y_pos = start_y + (i * step_y)
-        draw.rounded_rectangle([70, y_pos + 6, 98, y_pos + 34], radius=5, fill=magenta_neon)
-        draw.ellipse([80, y_pos + 16, 88, y_pos + 24], fill=white)
-        draw.text((115, y_pos), text, font=font_body, fill=white)
-
-    # ============================================================
-    # 5. CIERRE (CON AJUSTE AUTOMÁTICO DE ANCHO DE TEXTO)
-    # ============================================================
-    
-    # Helper para reducir la fuente dinámicamente si se excede del margen derecho (max_w = 940px)
-    def fit_text_font(text, font_name, max_w=940, start_size=32):
-        size = start_size
-        f = get_google_font(font_name, size)
-        while draw.textbbox((0, 0), text, font=f)[2] > max_w and size > 14:
-            size -= 1
-            f = get_google_font(font_name, size)
-        return f
-
-    draw.text((70, 1470), "CONOCÉ NUESTRO CATÁLOGO COMPLETO", font=font_sub, fill=white)
-
-    # Texto con font ajustado automáticamente para que entre en la placa
-    text_asesoramiento = "ASESORATE POR PRIVADO CON NUESTROS ESPECIALISTAS"
-    font_fit_sub = fit_text_font(text_asesoramiento, "Montserrat-SemiBold", max_w=940, start_size=32)
-    draw.text((70, 1535), text_asesoramiento, font=font_fit_sub, fill=(180, 180, 210))
-
-    draw.text((70, 1750), "WWW.CUANTICOPC.COM.AR", font=font_sub, fill=pink_neon)
-    draw.text((70, 1800), "@CUANTICOPC", font=font_sub, fill=cyan_neon)
-
-    img.convert("RGB").save(output_path, quality=95)
-    return output_path
 
 # ============================================================
 # SUBIDA TEMPORAL DE IMAGEN Y META / INSTAGRAM API
 # ============================================================
 
 def upload_local_image_to_web(local_filepath):
-    # 0. Intento principal en host propio (cuanticopc.com.ar)
     upload_url = os.environ.get("WP_STORY_UPLOAD_URL", "").strip()
     upload_token = os.environ.get("WP_STORY_UPLOAD_TOKEN", "").strip()
 
@@ -1093,7 +865,6 @@ def upload_local_image_to_web(local_filepath):
                 flush=True,
             )
 
-    # 1. Respaldo rápido por tmpfiles.org
     try:
         t1 = time.monotonic()
         print("Probando fallback tmpfiles.org...", flush=True)
@@ -1115,7 +886,6 @@ def upload_local_image_to_web(local_filepath):
     except Exception as error:
         print(f"❌ Error fallback tmpfiles tras {time.monotonic() - t1:.1f}s: {error}", flush=True)
 
-    # 2. Respaldo en FreeImage si hay API key
     if not FREEIMAGE_API_KEY:
         return None
 
@@ -1256,10 +1026,7 @@ def delete_local_file(path):
             os.remove(path)
     except Exception as error:
         print(f"No se pudo borrar {path}: {error}")
-        
-# ============================================================
-# CICLO PRINCIPAL
-# ============================================================
+
 
 # ============================================================
 # CICLO PRINCIPAL
@@ -1286,8 +1053,6 @@ def telegram_con_reintento_(accion, funcion, *args, intentos=3, **kwargs):
             )
             time.sleep(espera)
 
-INSTITUTIONAL_BASE_URL = "https://cuanticopc.com.ar/wp-content/uploads/ig-institucionales"
-
 
 def process_catalog(auto_approve=False):
     products = fetch_all_catalog_products()
@@ -1309,33 +1074,6 @@ def process_catalog(auto_approve=False):
             parse_mode="HTML",
         )
 
-    static_campaigns = {
-        "pcs_gamer": {
-            "file": "campana_pcs_gamer.jpg",
-            "original_name": "Campaña Especial: PCs Gamer",
-            "ai_name": "🔥 ARMAR TU PC SOÑADA",
-            "price": "VER OFERTAS",
-        },
-        "branding": {
-            "file": "campana_marca.jpg",
-            "original_name": "Campaña Institucional de Marca",
-            "ai_name": "🚀 CUANTICO PC",
-            "price": "TIENDA OFICIAL",
-        },
-        "notebooks": {
-            "file": "campana_notebooks.jpg",
-            "original_name": "Campaña Especial: Notebooks",
-            "ai_name": "💻 NOTEBOOKS GAMER & TRABAJO",
-            "price": "VER CATÁLOGO",
-        },
-        "accesorios": {
-            "file": "campana_accesorios.jpg",
-            "original_name": "Campaña Especial: Accesorios",
-            "ai_name": "🎧 ACCESORIOS Y MÁS",
-            "price": "VER OFERTAS",
-        },
-    }
-
     for index, product in enumerate(products, start=1):
         image_path = None
         direct_image_url = None
@@ -1343,23 +1081,27 @@ def process_catalog(auto_approve=False):
 
         try:
             tipo_publicacion = random.choices(
-                ["producto", "pcs_gamer", "branding", "notebooks", "accesorios"],
-                weights=[65, 10, 10, 10, 5],
+                ["producto", "institucional"],
+                weights=[65, 35],
             )[0]
 
-            if tipo_publicacion in static_campaigns:
-                cfg = static_campaigns[tipo_publicacion]
-                print(f"[{index}/{total}] Usando imagen institucional: {cfg['file']}")
+            if tipo_publicacion == "institucional":
+                chosen_name, chosen_url = get_next_institutional_story()
+                if not chosen_url:
+                    print(f"[{index}/{total}] ⚠️ Sin piezas institucionales disponibles, pasando a producto.")
+                    tipo_publicacion = "producto"
+                else:
+                    print(f"[{index}/{total}] Usando imagen institucional: {chosen_name}")
+                    direct_image_url = chosen_url
+                    is_static_campaign = True
 
-                direct_image_url = f"{INSTITUTIONAL_BASE_URL}/{cfg['file']}"
-                is_static_campaign = True
+                    product["original_name"] = f"Campaña Institucional ({chosen_name})"
+                    product["ai_name"] = "CUANTICO PC"
+                    product["is_on_demand"] = False
+                    product["price"] = "TIENDA OFICIAL"
+                    product["permalink"] = SITE_URL
 
-                product["original_name"] = cfg["original_name"]
-                product["ai_name"] = cfg["ai_name"]
-                product["is_on_demand"] = False
-                product["price"] = cfg["price"]
-                product["permalink"] = SITE_URL
-            else:
+            if tipo_publicacion == "producto":
                 image_response = requests.get(product["raw_url"], headers=headers, timeout=20)
                 if image_response.status_code != 200:
                     print(f"[{index}/{total}] No se pudo descargar imagen.")
@@ -1515,6 +1257,7 @@ def process_catalog(auto_approve=False):
             print(f"Error procesando producto {product.get('id')}: {error}")
             delete_local_file(image_path)
             continue
+
 
 # ============================================================
 # MAIN
