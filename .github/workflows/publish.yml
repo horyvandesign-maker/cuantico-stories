@@ -2,13 +2,18 @@ name: Publicar Stories Automáticas
 
 on:
   schedule:
-    # Corre todos los días a las 10:00 y a las 18:00 UTC (ajustá los horarios a tu gusto)
+    # 10:00 y 18:00 UTC
     - cron: '0 10,18 * * *'
-  workflow_dispatch: # Permite ejecutarlo manualmente desde GitHub cuando quieras
+  workflow_dispatch:
+
+concurrency:
+  group: cuantico-stories-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   run-bot:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repositorio
         uses: actions/checkout@v4
@@ -34,4 +39,4 @@ jobs:
           META_API_VERSION: ${{ secrets.META_API_VERSION }}
           AUTO_APPROVE: "true"
         run: |
-          python publish_story.py
+          python -u publish_story.py
