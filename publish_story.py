@@ -1281,6 +1281,9 @@ def telegram_con_reintento_(accion, funcion, *args, intentos=3, **kwargs):
             )
             time.sleep(espera)
 
+INSTITUTIONAL_BASE_URL = "https://cuanticopc.com.ar/wp-content/uploads/ig-institucionales"
+
+
 def process_catalog(auto_approve=False):
     products = fetch_all_catalog_products()
 
@@ -1299,99 +1302,57 @@ def process_catalog(auto_approve=False):
             TELEGRAM_CHAT_ID,
             "🚀 <b>Procesando diseño de Story...</b>",
             parse_mode="HTML",
-    )
+        )
+
+    static_campaigns = {
+        "pcs_gamer": {
+            "file": "campana_pcs_gamer.jpg",
+            "original_name": "Campaña Especial: PCs Gamer",
+            "ai_name": "🔥 ARMAR TU PC SOÑADA",
+            "price": "VER OFERTAS",
+        },
+        "branding": {
+            "file": "campana_marca.jpg",
+            "original_name": "Campaña Institucional de Marca",
+            "ai_name": "🚀 CUANTICO PC",
+            "price": "TIENDA OFICIAL",
+        },
+        "notebooks": {
+            "file": "campana_notebooks.jpg",
+            "original_name": "Campaña Especial: Notebooks",
+            "ai_name": "💻 NOTEBOOKS GAMER & TRABAJO",
+            "price": "VER CATÁLOGO",
+        },
+        "accesorios": {
+            "file": "campana_accesorios.jpg",
+            "original_name": "Campaña Especial: Accesorios",
+            "ai_name": "🎧 ACCESORIOS Y MÁS",
+            "price": "VER OFERTAS",
+        },
+    }
 
     for index, product in enumerate(products, start=1):
         image_path = None
+        direct_image_url = None
+        is_static_campaign = False
+
         try:
-            # Distribución de frecuencia de campañas
             tipo_publicacion = random.choices(
                 ["producto", "pcs_gamer", "branding", "notebooks", "accesorios"],
-                weights=[65, 10, 10, 10, 5]
+                weights=[65, 10, 10, 10, 5],
             )[0]
 
-            if tipo_publicacion == "pcs_gamer":
-                print(f"[{index}/{total}] Cargando imagen estática: campana_pcs_gamer.png")
-                
-                static_pcs_path = os.path.join(os.path.dirname(__file__), "campana_pcs_gamer.png")
-                if not os.path.exists(static_pcs_path):
-                    print(f"⚠️ Error: No se encontró '{static_pcs_path}' en el repositorio.")
-                    continue
+            if tipo_publicacion in static_campaigns:
+                cfg = static_campaigns[tipo_publicacion]
+                print(f"[{index}/{total}] Usando imagen institucional: {cfg['file']}")
 
-                image_path = f"temp_pcs_gamer_{product['id']}.jpg"
-                img_static = Image.open(static_pcs_path).convert("RGB")
-                img_static.save(image_path, "JPEG", quality=95)
+                direct_image_url = f"{INSTITUTIONAL_BASE_URL}/{cfg['file']}"
+                is_static_campaign = True
 
-                product["original_name"] = "Campaña Especial: PCs Gamer"
-                product["ai_name"] = "🔥 ARMAR TU PC SOÑADA"
+                product["original_name"] = cfg["original_name"]
+                product["ai_name"] = cfg["ai_name"]
                 product["is_on_demand"] = False
-                product["price"] = "VER OFERTAS"
-                product["permalink"] = SITE_URL
-
-            elif tipo_publicacion == "branding":
-                print(f"[{index}/{total}] Cargando imagen estática: campana_marca.png")
-                
-                static_branding_path = os.path.join(os.path.dirname(__file__), "campana_marca.png")
-                if not os.path.exists(static_branding_path):
-                    print(f"⚠️ Error: No se encontró '{static_branding_path}' en el repositorio.")
-                    continue
-
-                image_path = f"temp_branding_{product['id']}.jpg"
-                img_static = Image.open(static_branding_path).convert("RGB")
-                img_static.save(image_path, "JPEG", quality=95)
-
-                product["original_name"] = "Campaña Institucional de Marca"
-                product["ai_name"] = "🚀 CUANTICO PC"
-                product["is_on_demand"] = False
-                product["price"] = "TIENDA OFICIAL"
-                product["permalink"] = SITE_URL
-
-            elif tipo_publicacion == "notebooks":
-                print(f"[{index}/{total}] Cargando imagen estática: campana_notebooks.png")
-                
-                static_notebooks_path = os.path.join(os.path.dirname(__file__), "campana_notebooks.png")
-                if not os.path.exists(static_notebooks_path):
-                    print(f"⚠️ Error: No se encontró '{static_notebooks_path}' en el repositorio.")
-                    continue
-
-                image_path = f"temp_notebooks_{product['id']}.jpg"
-                img_static = Image.open(static_notebooks_path).convert("RGB")
-                img_static.save(image_path, "JPEG", quality=95)
-
-                product["original_name"] = "Campaña Especial: Notebooks"
-                product["ai_name"] = "💻 NOTEBOOKS GAMER & TRABAJO"
-                product["is_on_demand"] = False
-                product["price"] = "VER CATÁLOGO"
-                product["permalink"] = SITE_URL
-            
-            elif tipo_publicacion == "accesorios":
-                print(
-                    f"[{index}/{total}] "
-                    "Cargando imagen estática: campana_accesorios.png"
-                )
-
-                static_accesorios_path = os.path.join(
-                    os.path.dirname(__file__),
-                    "campana_accesorios.png"
-                )
-
-                if not os.path.exists(static_accesorios_path):
-                    print(
-                        f"⚠️ No se encontró "
-                        f"'{static_accesorios_path}'."
-                    )
-                    continue
-
-                image_path = f"temp_accesorios_{product['id']}.jpg"
-                img_static = Image.open(
-                    static_accesorios_path
-                ).convert("RGB")
-                img_static.save(image_path, "JPEG", quality=95)
-
-                product["original_name"] = "Campaña Especial: Accesorios"
-                product["ai_name"] = "🎧 ACCESORIOS Y MÁS"
-                product["is_on_demand"] = False
-                product["price"] = "VER OFERTAS"
+                product["price"] = cfg["price"]
                 product["permalink"] = SITE_URL
             else:
                 image_response = requests.get(product["raw_url"], headers=headers, timeout=20)
@@ -1400,18 +1361,21 @@ def process_catalog(auto_approve=False):
                     continue
 
                 img_obj = Image.open(BytesIO(image_response.content)).convert("RGBA")
-
                 product["ai_name"] = generate_ai_title(
                     product["original_name"],
                     product["permalink"],
                 )
-
                 image_path = create_story_template(product, img_obj)
 
             if auto_approve:
-                success, result = publish_to_instagram(image_path, product["permalink"])
+                success, result = publish_to_instagram(
+                    image_path,
+                    product["permalink"],
+                    direct_image_url=direct_image_url,
+                )
                 if success:
-                    save_to_history(product["id"])
+                    if not is_static_campaign:
+                        save_to_history(product["id"])
                     print(f"[{index}/{total}] Publicado automáticamente.")
 
                     if bot and TELEGRAM_CHAT_ID:
@@ -1430,13 +1394,17 @@ def process_catalog(auto_approve=False):
                                 f'🔗 <a href="{escaped_permalink}">Ver producto en tienda</a>'
                             )
 
-                            with open(image_path, "rb") as photo:
+                            photo_source = direct_image_url if direct_image_url else open(image_path, "rb")
+                            try:
                                 bot.send_photo(
                                     TELEGRAM_CHAT_ID,
-                                    photo,
+                                    photo_source,
                                     caption=caption,
                                     parse_mode="HTML",
                                 )
+                            finally:
+                                if not direct_image_url and hasattr(photo_source, "close"):
+                                    photo_source.close()
                         except Exception as err:
                             print(f"Error enviando foto a Telegram: {err}")
                 else:
@@ -1458,7 +1426,7 @@ def process_catalog(auto_approve=False):
                 delete_local_file(image_path)
                 time.sleep(10)
                 continue
-            
+
             if not bot:
                 print("TELEGRAM_BOT_TOKEN no configurado.")
                 delete_local_file(image_path)
@@ -1485,22 +1453,31 @@ def process_catalog(auto_approve=False):
                 "¿Deseas publicar esta Story en Instagram?"
             )
 
-            with open(image_path, "rb") as photo:
+            photo_source = direct_image_url if direct_image_url else open(image_path, "rb")
+            try:
                 bot.send_photo(
                     TELEGRAM_CHAT_ID,
-                    photo,
+                    photo_source,
                     caption=caption,
                     reply_markup=markup,
                     parse_mode="HTML",
                 )
+            finally:
+                if not direct_image_url and hasattr(photo_source, "close"):
+                    photo_source.close()
 
             user_choice["action"] = None
             bot.polling(non_stop=False, timeout=30, long_polling_timeout=30)
 
             if user_choice["action"] == "approve":
-                success, result = publish_to_instagram(image_path, product["permalink"])
+                success, result = publish_to_instagram(
+                    image_path,
+                    product["permalink"],
+                    direct_image_url=direct_image_url,
+                )
                 if success:
-                    save_to_history(product["id"])
+                    if not is_static_campaign:
+                        save_to_history(product["id"])
                     bot.send_message(
                         TELEGRAM_CHAT_ID,
                         "🎉 <b>¡Publicado con éxito en Instagram Stories!</b>",
@@ -1533,7 +1510,6 @@ def process_catalog(auto_approve=False):
             print(f"Error procesando producto {product.get('id')}: {error}")
             delete_local_file(image_path)
             continue
-
 
 # ============================================================
 # MAIN
