@@ -1148,6 +1148,30 @@ def publish_to_instagram(local_image_path, product_link=None):
     if not public_image_url:
         return False, "No se pudo generar URL pública para la imagen."
 
+    try:
+        check = requests.get(public_image_url, stream=True, timeout=15, allow_redirects=True)
+        ctype = (check.headers.get("Content-Type") or "").lower()
+        header_bytes = check.raw.read(16) if check.raw else b""
+        check.close()
+        is_image = (
+            check.status_code == 200
+            and (
+                ctype.startswith("image/")
+                or header_bytes.startswith(b"\xff\xd8\xff")
+                or header_bytes.startswith(b"\x89PNG")
+            )
+        )
+        print(
+            f"Check URL -> status={check.status_code}, content-type={ctype}, is_image={is_image}",
+            flush=True,
+        )
+        if not is_image:
+            return False, {
+                "error": f"La URL no devolvió una imagen válida ({ctype or 'sin Content-Type'}): {public_image_url}"
+            }
+    except Exception as error:
+        return False, {"error": f"Error verificando URL de imagen: {error}"}
+
     container_url = f"https://graph.facebook.com/{META_API_VERSION}/{IG_USER_ID}/media"
     payload = {
         "image_url": public_image_url,
@@ -1195,7 +1219,6 @@ def delete_local_file(path):
             os.remove(path)
     except Exception as error:
         print(f"No se pudo borrar {path}: {error}")
-
 
 # ============================================================
 # CICLO PRINCIPAL
