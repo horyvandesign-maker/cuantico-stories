@@ -37,6 +37,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           FREEIMAGE_API_KEY: ${{ secrets.FREEIMAGE_API_KEY }}
           META_API_VERSION: ${{ secrets.META_API_VERSION }}
+          WP_STORY_UPLOAD_URL: ${{ secrets.WP_STORY_UPLOAD_URL }}
+          WP_STORY_UPLOAD_TOKEN: ${{ secrets.WP_STORY_UPLOAD_TOKEN }}
           AUTO_APPROVE: "true"
         run: |
           python -u publish_story.py
