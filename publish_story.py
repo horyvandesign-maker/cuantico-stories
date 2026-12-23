@@ -462,7 +462,7 @@ def generate_ai_title(original_title, permalink=""):
             "- Conservá el tipo de producto.\n"
         )
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.5-flash-lite",
             contents=prompt,
         )
         ai_text = clean_text(response.text)
@@ -1135,6 +1135,7 @@ def publish_to_instagram(local_image_path, product_link=None):
         return False, "Falta INSTAGRAM_ACCESS_TOKEN"
 
     public_image_url = upload_local_image_to_web(local_image_path)
+    print(f"URL lista: {public_image_url}", flush=True)
     if not public_image_url:
         return False, "No se pudo generar URL pública para la imagen."
 
@@ -1146,6 +1147,7 @@ def publish_to_instagram(local_image_path, product_link=None):
     }
 
     try:
+        print("Creando container en Meta...", flush=True)
         response = requests.post(container_url, data=payload, timeout=30)
         response_data = response.json()
     except Exception as error:
