@@ -1169,14 +1169,19 @@ def wait_for_container(container_id, timeout_seconds=60):
     return False, {"error": "Timeout esperando que Meta procese el container."}
 
 
-def publish_to_instagram(local_image_path, product_link=None):
+def publish_to_instagram(local_image_path, product_link=None, direct_image_url=None):
     if not IG_USER_ID:
         return False, "Falta IG_USER_ID"
     if not ACCESS_TOKEN:
         return False, "Falta INSTAGRAM_ACCESS_TOKEN"
 
-    public_image_url = upload_local_image_to_web(local_image_path)
-    print(f"URL lista: {public_image_url}", flush=True)
+    if direct_image_url:
+        public_image_url = direct_image_url.strip()
+        print(f"Usando URL directa institucional: {public_image_url}", flush=True)
+    else:
+        public_image_url = upload_local_image_to_web(local_image_path)
+        print(f"URL lista: {public_image_url}", flush=True)
+
     if not public_image_url:
         return False, "No se pudo generar URL pública para la imagen."
 
@@ -1251,7 +1256,7 @@ def delete_local_file(path):
             os.remove(path)
     except Exception as error:
         print(f"No se pudo borrar {path}: {error}")
-
+        
 # ============================================================
 # CICLO PRINCIPAL
 # ============================================================
