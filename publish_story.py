@@ -1076,16 +1076,12 @@ def upload_local_image_to_web(local_filepath):
                     "format": "json",
                 },
                 files={"source": file},
-                timeout=30,
+                timeout=(10, 25),
             )
 
         data = response.json()
         image_data = data.get("image", {})
-
-        public_url = (
-            image_data.get("url")
-            or image_data.get("display_url")
-        )
+        public_url = image_data.get("url") or image_data.get("display_url")
 
         if response.status_code == 200 and public_url:
             public_url = public_url.replace("http://", "https://", 1)
@@ -1094,7 +1090,6 @@ def upload_local_image_to_web(local_filepath):
 
         print(f"❌ FreeImage rechazó la subida. HTTP {response.status_code}", flush=True)
         print(f"Detalle FreeImage: {data}", flush=True)
-
     except Exception as error:
         print(f"❌ Error FreeImage: {error}", flush=True)
 
