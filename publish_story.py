@@ -1061,41 +1061,7 @@ def generate_branding_campaign(output_path="branding_story.jpg"):
 # ============================================================
 
 def upload_local_image_to_web(local_filepath):
-    if not FREEIMAGE_API_KEY:
-        print("❌ FREEIMAGE_API_KEY no está disponible.", flush=True)
-        return None
-
-    t0 = time.monotonic()
-    print(f"Subiendo a FreeImage: {local_filepath}", flush=True)
-
-    try:
-        with open(local_filepath, "rb") as file:
-            response = requests.post(
-                "https://freeimage.host/api/1/upload",
-                data={
-                    "key": FREEIMAGE_API_KEY,
-                    "action": "upload",
-                    "format": "json",
-                },
-                files={"source": file},
-                timeout=(5, 15),
-            )
-
-        print(f"FreeImage respondió en {time.monotonic() - t0:.1f}s (HTTP {response.status_code})", flush=True)
-        data = response.json()
-        image_data = data.get("image", {})
-        public_url = image_data.get("url") or image_data.get("display_url")
-
-        if response.status_code == 200 and public_url:
-            public_url = public_url.replace("http://", "https://", 1)
-            print(f"Imagen subida a FreeImage: {public_url}", flush=True)
-            return public_url
-
-        print(f"❌ FreeImage rechazó la subida. Detalle: {data}", flush=True)
-    except Exception as error:
-        print(f"❌ Error FreeImage tras {time.monotonic() - t0:.1f}s: {error}", flush=True)
-
-    # Fallback rápido si FreeImage está caído o bloqueado desde GitHub Actions
+    # 1. Intento principal rápido por tmpfiles.org
     try:
         t1 = time.monotonic()
         print("Probando fallback tmpfiles.org...", flush=True)
@@ -1116,6 +1082,30 @@ def upload_local_image_to_web(local_filepath):
         print(f"❌ Fallback tmpfiles falló: HTTP {resp.status_code}", flush=True)
     except Exception as error:
         print(f"❌ Error fallback tmpfiles tras {time.monotonic() - t1:.1f}s: {error}", flush=True)
+
+    # 2. Respaldo en FreeImage si hay API key
+    if not FREEIMAGE_API_KEY:
+        return None
+
+    t0 = time.monotonic()
+    print(f"Subiendo a FreeImage: {local_filepath}", flush=True)
+    try:
+        with open(local_filepath, "rb") as file:
+            response = requests.post(
+                "https://freeimage.host/api/1/upload",
+                data={"key": FREEIMAGE_API_KEY, "action": "upload", "format": "json"},
+                files={"source": file},
+                timeout=(5, 15),
+            )
+        data = response.json()
+        public_url = data.get("image", {}).get("url") or data.get("image", {}).get("display_url")
+        if response.status_code == 200 and public_url:
+            public_url = public_url.replace("http://", "https://", 1)
+            print(f"Imagen subida a FreeImage ({time.monotonic() - t0:.1f}s): {public_url}", flush=True)
+            return public_url
+        print(f"❌ FreeImage rechazó la subida: {data}", flush=True)
+    except Exception as error:
+        print(f"❌ Error FreeImage tras {time.monotonic() - t0:.1f}s: {error}", flush=True)
 
     return None
 
