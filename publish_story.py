@@ -496,7 +496,6 @@ def create_random_tech_layer(canvas_w, canvas_h, accent_rgb, secondary_rgb):
 # ============================================================
 # GEMINI & WOOCOMMERCE
 # ============================================================
-
 def generate_ai_title(original_title, permalink=""):
     if not GEMINI_API_KEY:
         return original_title.upper()
@@ -529,9 +528,39 @@ def generate_ai_title(original_title, permalink=""):
     return original_title.upper()
 
 
-def fetch_all_catalog_products():
-    from datetime import datetime
+PRODUCT_STATE_PATH = "product_rotation.json"
 
+
+def _load_product_rotation_state():
+    if not os.path.exists(PRODUCT_STATE_PATH):
+        return {"last_index": -1, "last_id": None}
+    try:
+        with open(PRODUCT_STATE_PATH, "r", encoding="utf-8") as file:
+            data = json.load(file)
+            if isinstance(data, dict):
+                return {
+                    "last_index": data.get("last_index", -1),
+                    "last_id": data.get("last_id"),
+                }
+    except Exception as error:
+        print(f"⚠️ No se pudo leer {PRODUCT_STATE_PATH}: {error}", flush=True)
+    return {"last_index": -1, "last_id": None}
+
+
+def _save_product_rotation_state(index, product_id):
+    try:
+        with open(PRODUCT_STATE_PATH, "w", encoding="utf-8") as file:
+            json.dump(
+                {"last_index": index, "last_id": product_id},
+                file,
+                ensure_ascii=False,
+                indent=2,
+            )
+    except Exception as error:
+        print(f"⚠️ No se pudo guardar {PRODUCT_STATE_PATH}: {error}", flush=True)
+
+
+def fetch_all_catalog_products():
     endpoint = f"{SITE_URL}/wp-json/wc/store/v1/products"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
@@ -606,9 +635,29 @@ def fetch_all_catalog_products():
     if not catalog:
         return []
 
-    now = datetime.now()
-    run_index = (now.toordinal() * 2 + (0 if now.hour < 14 else 1)) % len(catalog)
-    selected_product = catalog[run_index]
+    history = set(load_history())
+    state = _load_product_rotation_state()
+    total_items = len(catalog)
+
+    start_index = (state["last_index"] + 1) % total_items
+    if state["last_id"] is not None:
+        for i, item in enumerate(catalog):
+            if item.get("id") == state["last_id"]:
+                start_index = (i + 1) % total_items
+                break
+
+    selected_index = None
+    for offset in range(total_items):
+        idx = (start_index + offset) % total_items
+        if catalog[idx].get("id") not in history:
+            selected_index = idx
+            break
+
+    if selected_index is None:
+        selected_index = start_index
+
+    selected_product = catalog[selected_index]
+    _save_product_rotation_state(selected_index, selected_product.get("id"))
 
     print(f"Producto seleccionado por rotación: {selected_product['original_name']}")
     return [selected_product]
