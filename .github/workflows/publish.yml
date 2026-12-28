@@ -46,12 +46,11 @@ jobs:
         run: |
           python -u publish_story.py
 
-      - name: Guardar rotación institucional
+      - name: Guardar historial y rotación
         run: |
-          if [ -f institutional_rotation.json ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add institutional_rotation.json
-            git diff --staged --quiet || git commit -m "chore: actualizar rotación institucional"
-            git push
-          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add published_history.json institutional_rotation.json product_rotation.json 2>/dev/null || true
+          git diff --staged --quiet || git commit -m "chore: actualizar historial y rotación"
+          git pull --rebase --autostash origin main || true
+          git push
